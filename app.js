@@ -8,6 +8,8 @@ const DATASETS={
  basic:{file:'io-2023-basic.xlsx',label:'기본부문'}
 };
 const LOCKABLE=['sheet','row','sector','add','run','row-search','col-search','sector-search','amount','kind-filter','struct-search','struct-sort','struct-download','demand-item','demand-sort','demand-png','demand-csv','demand-detail-csv'];
+const ENERGY_CODES=['0621','0622','0612']; // 원유, 천연가스(LNG), 유연탄 (기본부문 코드)
+const ENERGY_NAME='원유·천연가스(LNG)·유연탄';
 let worker, nextId=0, requests=new Map(), sectors=[], rowChoices=[], cells=[], basket=[], result=null, structRows=[], currentLabel='';
 function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e;}
 function call(type,payload){return new Promise((resolve,reject)=>{const id=++nextId;requests.set(id,{resolve,reject});worker.postMessage({id,type,payload});});}
@@ -51,7 +53,15 @@ function renderBasket(){$('basket').replaceChildren(...basket.map((s,i)=>{const 
 $('scenario').onsubmit=e=>{e.preventDefault();const amount=Number($('amount').value),s=sectors.find(s=>s.code===$('sector').value);if(!s||!Number.isFinite(amount)||amount<=0){$('sim-status').textContent='산업과 양의 증가액을 확인하세요.';return;}basket.push({...s,amount});invalidate();renderBasket();};
 $('clear').onclick=()=>{basket=[];invalidate();renderBasket();};
 $('run').onclick=async()=>{if(!basket.length){$('sim-status').textContent='시나리오를 먼저 추가하세요.';return;}const snapshot=basket.map(s=>({...s}));$('run').disabled=true;$('sim-status').textContent='계산 중…';try{const r=await call('simulate',snapshot);if(JSON.stringify(snapshot)!==JSON.stringify(basket)){$('sim-status').textContent='입력이 변경되었습니다. 다시 계산하세요.';return;}result=r;renderResult();$('sim-status').textContent='계산 완료. 아래 결과는 현재 시나리오('+currentLabel+')에 대응합니다.';}catch(e){invalidate();$('sim-status').textContent='계산 실패: '+e.message;}finally{$('run').disabled=false;}};
-function renderResult(){$('results').hidden=false;$('cards').replaceChildren(...[['수요 증가액',result.demand],['생산유발액',result.production],['수입유발액',result.imports],['부가가치유발액',result.valueAdded]].map(([title,v])=>{const d=text('div',title);d.className='card';d.append(text('strong',fmt(v)),text('span','백만원'));return d;}),(()=>{const d=text('div','생산유발승수');d.className='card';d.append(text('strong',fmt4(result.multiplier)),text('span','배 (생산유발액 ÷ 수요 증가액)'));return d;})());const max=Math.max(...result.rows.map(r=>r.production),1);$('bars').replaceChildren(...result.rows.slice(0,15).map(r=>{const d=text('div',r.name+' · '+fmt(r.production)+'백만원');d.className='bar';const t=document.createElement('div');t.className='track';const f=document.createElement('div');f.className='fill';f.style.width=Math.max(0,r.production/max*100)+'%';t.append(f);d.append(t);return d;}));$('result-rows').replaceChildren(...result.rows.map(r=>{const tr=document.createElement('tr');[r.code,r.name,fmt(r.production),fmt(r.imports),fmt(r.valueAdded)].forEach(v=>tr.append(text('td',v)));return tr;}));renderImportBars();}
+function renderResult(){$('results').hidden=false;$('cards').replaceChildren(...[['수요 증가액',result.demand],['생산유발액',result.production],['수입유발액',result.imports],['부가가치유발액',result.valueAdded]].map(([title,v])=>{const d=text('div',title);d.className='card';d.append(text('strong',fmt(v)),text('span','백만원'));return d;}),(()=>{const d=text('div','생산유발승수');d.className='card';d.append(text('strong',fmt4(result.multiplier)),text('span','배 (생산유발액 ÷ 수요 증가액)'));return d;})(),...energyCardList());const max=Math.max(...result.rows.map(r=>r.production),1);$('bars').replaceChildren(...result.rows.slice(0,15).map(r=>{const d=text('div',r.name+' · '+fmt(r.production)+'백만원');d.className='bar';const t=document.createElement('div');t.className='track';const f=document.createElement('div');f.className='fill';f.style.width=Math.max(0,r.production/max*100)+'%';t.append(f);d.append(t);return d;}));$('result-rows').replaceChildren(...result.rows.map(r=>{const tr=document.createElement('tr');[r.code,r.name,fmt(r.production),fmt(r.imports),fmt(r.valueAdded)].forEach(v=>tr.append(text('td',v)));return tr;}));renderImportBars();}
+function energyAvailable(){return ENERGY_CODES.every(c=>sectors.some(s=>s.code===c));}
+function energyCardList(){
+ if(!energyAvailable())return [];
+ const en=result.rows.filter(r=>ENERGY_CODES.includes(r.code)).reduce((a,r)=>a+r.imports,0);
+ const d=text('div','에너지 원자재 수입 ('+ENERGY_NAME+')');d.className='card';
+ d.append(text('strong',fmt(en)),text('span','백만원 · 수입유발액의 '+(result.imports>0?(en/result.imports*100).toFixed(1):'0.0')+'% · 수요 1원당 '+(en/result.demand).toFixed(4)+'원'));
+ return [d];
+}
 let importBars=null;
 function renderImportBars(){
  if(!importBars){
@@ -113,11 +123,18 @@ function demandSvg(){
  s+='</svg>';
  return [s,W,H];
 }
+function energyOfItem(code){
+ if(!demandData||!energyAvailable())return null;
+ const item=demandData.items.find(i=>i.code===code);if(!item||!(item.domestic>0))return null;
+ const rows=demandData.detail[code]||[],tot=rows.reduce((a,r)=>a+r.imports,0);
+ const en=rows.filter(r=>ENERGY_CODES.includes(r.code)).reduce((a,r)=>a+r.imports,0);
+ return {amount:en,perWon:en/item.domestic,shareOfImports:tot>0?en/tot:null};
+}
 function renderDemand(){
  if(!demandData)return;
  $('demand-rows').replaceChildren(...demandData.items.map(i=>{const tr=document.createElement('tr');
   const c4=v=>v===null?'-':fmt4(v);
-  [shortName(i.name),fmt(i.domestic),fmt(i.imported),fmt(i.production),fmt(i.imports),fmt(i.valueAdded),c4(i.coefProduction),c4(i.coefImportIntermediate),c4(i.coefValueAdded),c4(i.coefImportPublished)].forEach(v=>tr.append(text('td',v)));return tr;}));
+  [shortName(i.name),fmt(i.domestic),fmt(i.imported),fmt(i.production),fmt(i.imports),fmt(i.valueAdded),c4(i.coefProduction),c4(i.coefImportIntermediate),c4(i.coefValueAdded),c4(i.coefImportPublished),(()=>{const e=energyOfItem(i.code);return e?fmt4(e.perWon):'-';})()].forEach(v=>tr.append(text('td',v)));return tr;}));
  const [svg,W,H]=demandSvg();demandSvgText=svg;demandSvgSize=[W,H];
  $('demand-chart').innerHTML=svg.replace('width="'+W+'" height="'+H+'"','style="width:100%;max-width:'+W+'px;height:auto"');
  renderDemandDetail();
@@ -132,13 +149,14 @@ function renderDemandDetail(){
  if(!item)return;
  const rows=demandDetailRows(),nm=shortName(item.name);
  $('demand-detail-title').textContent=nm+' 최종수요가 유발하는 '+SORT_LABEL[key]+' 상위 15개 산업 ('+currentLabel+')';
+ {const e=energyOfItem(code);$('demand-energy').textContent=e?'에너지 원자재('+ENERGY_NAME+') 수입: '+fmt(e.amount)+'백만원 · 이 항목 수입유발액의 '+(e.shareOfImports===null?'-':pct(e.shareOfImports))+' · 국산 최종수요 1원당 '+fmt4(e.perWon)+'원':'에너지 원자재 수입은 기본부문에서만 계산합니다.';}
  const max=Math.max(...rows.slice(0,15).map(r=>r[key]),1);
  $('demand-bars').replaceChildren(...rows.slice(0,15).map(r=>{const d=text('div',r.name+' · '+fmt(r[key])+'백만원');d.className='bar';const t=document.createElement('div');t.className='track';const f=document.createElement('div');f.className='fill';f.style.width=Math.max(0,r[key]/max*100)+'%';t.append(f);d.append(t);return d;}));
  $('demand-detail-caption').textContent=nm+' · 산업별 유발액 — 백만원, '+SORT_LABEL[key]+' 내림차순 (수입유발액은 해당 산업 생산물(상품)의 수입 증가분)';
  $('demand-detail-rows').replaceChildren(...rows.map(r=>{const tr=document.createElement('tr');[r.code,r.name,fmt(r.production),fmt(r.imports),fmt(r.valueAdded)].forEach(v=>tr.append(text('td',v)));return tr;}));
 }
 $('demand-item').onchange=renderDemandDetail;$('demand-sort').onchange=renderDemandDetail;
-$('demand-csv').onclick=()=>{if(!demandData)return;saveCsv([['항목','국산최종수요_백만원','수입최종수요_백만원','생산유발액_백만원','수입유발액_백만원','부가가치유발액_백만원','생산유발계수','수입중간재유발계수','부가가치유발계수','공표수입유발계수'],...demandData.items.map(i=>[shortName(i.name),i.domestic,i.imported,i.production,i.imports,i.valueAdded,i.coefProduction,i.coefImportIntermediate,i.coefValueAdded,i.coefImportPublished])],'io-2023-'+currentLabel+'-demand-items.csv');};
+$('demand-csv').onclick=()=>{if(!demandData)return;saveCsv([['항목','국산최종수요_백만원','수입최종수요_백만원','생산유발액_백만원','수입유발액_백만원','부가가치유발액_백만원','생산유발계수','수입중간재유발계수','부가가치유발계수','공표수입유발계수','에너지원자재수입몫'],...demandData.items.map(i=>{const e=energyOfItem(i.code);return [shortName(i.name),i.domestic,i.imported,i.production,i.imports,i.valueAdded,i.coefProduction,i.coefImportIntermediate,i.coefValueAdded,i.coefImportPublished,e?e.perWon:''];})],'io-2023-'+currentLabel+'-demand-items.csv');};
 $('demand-detail-csv').onclick=()=>{if(!demandData)return;const code=$('demand-item').value,item=demandData.items.find(i=>i.code===code);if(!item)return;saveCsv([['산업코드','산업명','생산유발액_백만원','수입유발액_백만원','부가가치유발액_백만원'],...demandDetailRows().map(r=>[r.code,r.name,r.production,r.imports,r.valueAdded])],'io-2023-'+currentLabel+'-'+shortName(item.name).replaceAll(' ','')+'-detail.csv');};
 function savePng(svgText,w,h,name){
  const img=new Image(),url=URL.createObjectURL(new Blob([svgText],{type:'image/svg+xml;charset=utf-8'}));
@@ -164,7 +182,7 @@ async function loadComparison(){
   for(const id of ['cmp-metric','cmp-png','cmp-csv','cmp-search','cmp-sector','cmp-chain-csv'])$(id).disabled=false;
   $('cmp-search').value='';cmpFilterSectors();
   $('cmp-status').textContent='분류 비교 자료 준비 완료 · '+LEVELS.map(k=>cmp.levels[k].label+' '+cmp.levels[k].sectors.length+'개').join(' · ');
-  renderCompare();renderChain();renderOverview();
+  renderCompare();renderChain();renderOverview();renderAgreement();
  }catch(e){$('cmp-status').textContent='분류 비교 자료를 불러오지 못했습니다: '+e.message;}
 }
 function cmpItemRows(){
@@ -187,6 +205,34 @@ function cmpSvg(rows,m){
  });
  s+='</svg>';
  return [s,W,H];
+}
+const kindOf=s=>s.influence>=1?(s.sensitivity>=1?'both':'back'):(s.sensitivity>=1?'fwd':'weak');
+function rankAvg(arr){
+ const idx=arr.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(arr.length);
+ for(let i=0;i<idx.length;){let j=i;while(j+1<idx.length&&idx[j+1][0]===idx[i][0])j++;const avg=(i+j)/2+1;for(let k=i;k<=j;k++)r[idx[k][1]]=avg;i=j+1;}
+ return r;
+}
+function pearson(x,y){
+ const n=x.length,mx=x.reduce((a,b)=>a+b,0)/n,my=y.reduce((a,b)=>a+b,0)/n;
+ let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(x[i]-mx)*(y[i]-my);sxx+=(x[i]-mx)**2;syy+=(y[i]-my)**2;}
+ return sxy/Math.sqrt(sxx*syy);
+}
+const spearman=(x,y)=>pearson(rankAvg(x),rankAvg(y));
+function agreementStats(){
+ const basic=cmp.levels.basic.sectors,out=[];
+ for(const k of ['small','medium','large']){
+  const par=basic.map(s=>cmpIdx[k][cmpHier[s.code][k]]);
+  const diff=basic.filter((s,i)=>kindOf(s)!==kindOf(par[i])).length;
+  const core=basic.map((s,i)=>[s,par[i]]).filter(([s])=>kindOf(s)==='both'),keep=core.filter(([s,p])=>kindOf(p)==='both').length;
+  out.push({label:cmp.levels[k].label,n:basic.length,diff,core:core.length,keep,
+   rhoInfl:spearman(basic.map(s=>s.influence),par.map(p=>p.influence)),rhoSens:spearman(basic.map(s=>s.sensitivity),par.map(p=>p.sensitivity))});
+ }
+ return out;
+}
+function renderAgreement(){
+ if(!cmp)return;
+ $('cmp-agree-rows').replaceChildren(...agreementStats().map(r=>{const tr=document.createElement('tr');
+  [r.label,r.diff+'/'+r.n+' ('+pct(r.diff/r.n)+')',r.keep+'/'+r.core+' ('+pct(r.keep/r.core)+')',fmt4(r.rhoInfl),fmt4(r.rhoSens)].forEach(v=>tr.append(text('td',v)));return tr;}));
 }
 function renderCompare(){
  if(!cmp)return;

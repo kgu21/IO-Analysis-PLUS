@@ -30,11 +30,12 @@
 <section hidden id="demand"><h2>3. 수요 항목별 분석: 소비·투자·수출은 수입과 부가가치를 어떻게 만드는가</h2>
 <p class="need-data">먼저 메뉴의 <strong>분류 선택</strong>에서 분류를 고르고 <strong>불러오기</strong>를 눌러주세요.</p>
 <p>최종수요 항목(소비, 투자, 수출 등)마다 국내 생산, 수입, 부가가치를 얼마나 유발하는지 비교합니다. 금액은 백만원, 계수는 <strong>국산 최종수요 1원당 원</strong>입니다.</p>
-<ul class="note"><li><strong>부가가치유발계수</strong>: 국산 최종수요 1원 중 국내에 소득(부가가치)으로 남는 몫</li><li><strong>수입(중간재)유발계수</strong>: 국산 최종수요 1원을 만들기 위해 해외에서 들여오는 수입 중간재의 몫. 위 부가가치유발계수와 더하면 항상 1이 됩니다.</li><li><strong>공표 수입유발계수</strong>: 한국은행 표의 값으로, 분모가 수입 최종재를 포함한 최종수요이고 해당 항목이 직접 구매한 수입 완제품도 수입유발액에 포함합니다. 소비·투자 항목은 위 중간재 계수보다 크게 나옵니다.</li></ul>
+<ul class="note"><li><strong>부가가치유발계수</strong>: 국산 최종수요 1원 중 국내에 소득(부가가치)으로 남는 몫</li><li><strong>수입(중간재)유발계수</strong>: 국산 최종수요 1원을 만들기 위해 해외에서 들여오는 수입 중간재의 몫. 위 부가가치유발계수와 더하면 항상 1이 됩니다.</li><li><strong>공표 수입유발계수</strong>: 한국은행 표의 값으로, 분모가 수입 최종재를 포함한 최종수요이고 해당 항목이 직접 구매한 수입 완제품도 수입유발액에 포함합니다. 소비·투자 항목은 위 중간재 계수보다 크게 나옵니다.</li><li><strong>에너지 원자재 수입 몫</strong>: 국산 최종수요 1원당 원유·천연가스(LNG)·유연탄 수입(기본부문에서만 계산)</li></ul>
 <div class="scroll" id="demand-chart" aria-label="최종수요 1원당 부가가치와 수입 중간재 막대 차트"></div>
 <button disabled id="demand-png" type="button">차트 PNG 저장</button><button disabled id="demand-csv" type="button">항목 비교표 CSV</button>
-<div class="scroll"><table><caption>최종수요 항목별 유발액(백만원)과 유발계수(원/원)</caption><thead><tr><th>항목</th><th>국산 최종수요</th><th>수입 최종수요</th><th>생산유발액</th><th>수입유발액</th><th>부가가치유발액</th><th>생산유발계수</th><th>수입(중간재)유발계수</th><th>부가가치유발계수</th><th>공표 수입유발계수</th></tr></thead><tbody id="demand-rows"></tbody></table></div>
+<div class="scroll"><table><caption>최종수요 항목별 유발액(백만원)과 유발계수(원/원)</caption><thead><tr><th>항목</th><th>국산 최종수요</th><th>수입 최종수요</th><th>생산유발액</th><th>수입유발액</th><th>부가가치유발액</th><th>생산유발계수</th><th>수입(중간재)유발계수</th><th>부가가치유발계수</th><th>공표 수입유발계수</th><th>에너지 원자재 수입 몫</th></tr></thead><tbody id="demand-rows"></tbody></table></div>
 <h3 id="demand-detail-title">항목을 선택하면 산업별 상세가 표시됩니다.</h3>
+<p class="note" id="demand-energy"></p>
 <label>최종수요 항목<select disabled id="demand-item"></select></label>
 <label>정렬 기준<select disabled id="demand-sort"><option value="imports">수입유발액</option><option value="production">생산유발액</option><option value="valueAdded">부가가치유발액</option></select></label>
 <div id="demand-bars"></div>
@@ -53,7 +54,10 @@
 <label>산업 검색<input disabled id="cmp-search" placeholder="기본부문 산업 이름 또는 코드"/></label>
 <label>기본부문 산업<select disabled id="cmp-sector"></select></label>
 <button disabled id="cmp-chain-csv" type="button">산업별 비교 CSV</button>
-<div class="scroll"><table><caption id="cmp-chain-caption">산업을 선택하면 표시됩니다.</caption><thead><tr><th>분류</th><th>코드</th><th>산업</th><th>생산유발</th><th>수입유발</th><th>부가가치유발</th><th>영향력</th><th>감응도</th></tr></thead><tbody id="cmp-chain-rows"></tbody></table></div></section>
+<div class="scroll"><table><caption id="cmp-chain-caption">산업을 선택하면 표시됩니다.</caption><thead><tr><th>분류</th><th>코드</th><th>산업</th><th>생산유발</th><th>수입유발</th><th>부가가치유발</th><th>영향력</th><th>감응도</th></tr></thead><tbody id="cmp-chain-rows"></tbody></table></div>
+<h3>다. 분류가 거칠어지면 산업 평가가 얼마나 바뀌나</h3>
+<p>기본부문 380개 산업을 기준으로, 상위 분류(소·중·대분류)의 산업으로 보았을 때 평가가 얼마나 달라지는지 계산합니다. <strong>유형</strong>은 영향력·감응도계수가 각각 1 이상인지로 나눈 네 가지입니다. 기준값 1 근처의 산업은 작은 차이로도 유형이 바뀔 수 있으므로, 기준값에 덜 민감한 <strong>순위상관계수</strong>(스피어만, 1에 가까울수록 같은 순서)를 함께 봅니다.</p>
+<div class="scroll"><table><caption>기본부문 산업과 상위 분류 산업의 평가 일치도</caption><thead><tr><th>상위 분류</th><th>유형이 달라지는 산업</th><th>전·후방 모두 강한 산업 중 유형 유지</th><th>영향력 순위상관</th><th>감응도 순위상관</th></tr></thead><tbody id="cmp-agree-rows"></tbody></table></div></section>
 <section hidden id="structure"><h2>5. 산업 구조 분석 (유발계수·전후방 연쇄효과)</h2>
 <p class="need-data">먼저 메뉴의 <strong>분류 선택</strong>에서 분류를 고르고 <strong>불러오기</strong>를 눌러주세요.</p>
 <p>생산유발계수표의 열합·행합으로 산업별 파급력을 비교합니다. 단위는 모두 비율(원/원)입니다.</p>
